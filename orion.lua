@@ -1,10 +1,7 @@
--- Ждем загрузку игры, чтобы не было ошибок
-if not game:IsLoaded() then game.Loaded:Wait() end
+-- Загрузка Rayfield
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
 
--- Используем более стабильную ссылку на Orion
-local OrionLib = loadstring(game:HttpGet('https://raw.githubusercontent.com/jensonhirst/Orion/main/source'))()
-
--- Глобальные настройки
+-- Настройки
 getgenv().Config = {
     SilentAim = false,
     AimBots = false,
@@ -13,57 +10,72 @@ getgenv().Config = {
     WallCheck = false,
     EspPlayers = false,
     EspBots = false,
-    EspBoxes = true,
-    EspDistance = true
 }
 
-local Window = OrionLib:MakeWindow({Name = "Project Delta | FIX", HidePremium = false, SaveConfig = false})
-
--- 1. ВКЛАДКА АИМА
-local AimTab = Window:MakeTab({Name = "Silent Aim", Icon = "rbxassetid://4483345998"})
-
-AimTab:AddToggle({
-    Name = "Аим на Игроков",
-    Default = false,
-    Callback = function(v) getgenv().Config.SilentAim = v end
+local Window = Rayfield:CreateWindow({
+   Name = "Project Delta | Pro Edition",
+   LoadingTitle = "Запуск системы...",
+   LoadingStatus = "By Gemini",
+   ConfigurationSaving = { Enabled = false }
 })
 
-AimTab:AddToggle({
-    Name = "Аим на Ботов",
-    Default = false,
-    Callback = function(v) getgenv().Config.AimBots = v end
+-- ВКЛАДКА АИМА
+local AimTab = Window:CreateTab("Silent Aim", 4483362458)
+
+AimTab:CreateToggle({
+   Name = "Аим на Игроков",
+   CurrentValue = false,
+   Callback = function(v) getgenv().Config.SilentAim = v end,
 })
 
-AimTab:AddSlider({
-    Name = "FOV Radius",
-    Min = 10, Max = 800, Default = 150,
-    ValueName = "px",
-    Callback = function(v) getgenv().Config.Fov = v end
+AimTab:CreateToggle({
+   Name = "Аим на Ботов (NPC)",
+   CurrentValue = false,
+   Callback = function(v) getgenv().Config.AimBots = v end,
 })
 
--- 2. ВКЛАДКА ESP
-local VisualsTab = Window:MakeTab({Name = "Visuals", Icon = "rbxassetid://4483345998"})
-
-VisualsTab:AddToggle({
-    Name = "ESP Players",
-    Default = false,
-    Callback = function(v) getgenv().Config.EspPlayers = v end
+AimTab:CreateSlider({
+   Name = "FOV Radius",
+   Range = {10, 800},
+   Increment = 5,
+   Suffix = "px",
+   CurrentValue = 150,
+   Callback = function(v) getgenv().Config.Fov = v end,
 })
 
-VisualsTab:AddToggle({
-    Name = "ESP Bots",
-    Default = false,
-    Callback = function(v) getgenv().Config.EspBots = v end
+AimTab:CreateSlider({
+   Name = "Max Distance",
+   Range = {50, 2000},
+   Increment = 50,
+   Suffix = "studs",
+   CurrentValue = 500,
+   Callback = function(v) getgenv().Config.MaxDistance = v end,
+})
+
+-- ВКЛАДКА ВИЗУАЛОВ
+local VisualsTab = Window:MakeTab("Visuals", 4483362458)
+
+VisualsTab:CreateToggle({
+   Name = "ESP Игроки",
+   CurrentValue = false,
+   Callback = function(v) getgenv().Config.EspPlayers = v end,
+})
+
+VisualsTab:CreateToggle({
+   Name = "ESP Боты",
+   CurrentValue = false,
+   Callback = function(v) getgenv().Config.EspBots = v end,
 })
 
 ---------------------------------------------------------
--- ЛОГИКА
+-- ЛОГИКА (АИМ + ЕСП)
 ---------------------------------------------------------
+
 local Player = game.Players.LocalPlayer
 local Camera = workspace.CurrentCamera
 local Mouse = Player:GetMouse()
 
--- Функция поиска цели
+-- Поиск цели
 local function GetAimTarget()
     local closest = nil
     local shortestMouseDist = getgenv().Config.Fov
@@ -95,7 +107,7 @@ local function GetAimTarget()
     return closest
 end
 
--- Хук (Silent Aim)
+-- Хук выстрела
 local old; old = hookmetamethod(game, "__index", function(self, key)
     if self == Mouse and key == "Hit" and (getgenv().Config.SilentAim or getgenv().Config.AimBots) then
         local t = GetAimTarget()
@@ -104,4 +116,29 @@ local old; old = hookmetamethod(game, "__index", function(self, key)
     return old(self, key)
 end)
 
-OrionLib:Init()
+-- Простой ESP цикл
+task.spawn(function()
+    while task.wait(0.2) do
+        for _, v in pairs(workspace:GetDescendants()) do
+            if v:IsA("Model") and v:FindFirstChild("HumanoidRootPart") and v:FindFirstChild("Humanoid") then
+                local isBot = not game.Players:GetPlayerFromCharacter(v)
+                local isPlayer = game.Players:GetPlayerFromCharacter(v) and v ~= Player.Character
+                
+                local shouldShow = (isPlayer and getgenv().Config.EspPlayers) or (isBot and getgenv().Config.EspBots)
+                
+                if shouldShow then
+                    if not v.HumanoidRootPart:FindFirstChild("Highlight") then
+                        local hl = Instance.new("Highlight", v.HumanoidRootPart)
+                        hl.FillTransparency = 1
+                        hl.OutlineColor = isPlayer and Color3.new(1,0,0) or Color3.new(0,1,0)
+                        hl.OutlineTransparency = 0
+                    end
+                else
+                    if v.HumanoidRootPart:FindFirstChild("Highlight") then
+                        v.HumanoidRootPart.Highlight:Destroy()
+                    end
+                end
+            end
+        end
+    end
+end)
